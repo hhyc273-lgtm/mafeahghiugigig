@@ -1,7 +1,23 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
-void main() => runApp(const MafiaApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  try {
+    await Firebase.initializeApp();
+
+    if (FirebaseAuth.instance.currentUser == null) {
+      await FirebaseAuth.instance.signInAnonymously();
+    }
+  } catch (e) {
+    debugPrint('Firebase Error: $e');
+  }
+
+  runApp(const MafiaApp());
+}
 
 const forest = Color(0xFF101B15);
 const panel = Color(0xFF26392C);
@@ -81,12 +97,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void createRoom() {
     final name = nameController.text.trim();
+
     if (name.isEmpty) {
       _message('اكتب اسمك أولاً');
       return;
     }
 
     final code = List.generate(6, (_) => Random().nextInt(10)).join();
+
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -101,6 +119,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void joinRoom() {
     final name = nameController.text.trim();
+
     if (name.isEmpty) {
       _message('اكتب اسمك أولاً');
       return;
@@ -108,7 +127,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => JoinScreen(playerName: name)),
+      MaterialPageRoute(
+        builder: (_) => JoinScreen(playerName: name),
+      ),
     );
   }
 
@@ -139,8 +160,9 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ),
                         IconButton(
-                          onPressed: () =>
-                              _message('الإعدادات ستضاف في مرحلة لاحقة'),
+                          onPressed: () => _message(
+                            'الإعدادات ستضاف في مرحلة لاحقة',
+                          ),
                           icon: const Icon(
                             Icons.menu_rounded,
                             color: paleGold,
@@ -240,12 +262,20 @@ class _HomeScreenState extends State<HomeScreen> {
                           const SizedBox(height: 12),
                           OutlinedButton.icon(
                             onPressed: joinRoom,
-                            icon: const Icon(Icons.meeting_room_outlined),
+                            icon: const Icon(
+                              Icons.meeting_room_outlined,
+                            ),
                             label: const Text('الانضمام إلى غرفة'),
                             style: OutlinedButton.styleFrom(
                               foregroundColor: paleGold,
-                              minimumSize: const Size(double.infinity, 58),
-                              side: const BorderSide(color: gold, width: 1.2),
+                              minimumSize: const Size(
+                                double.infinity,
+                                58,
+                              ),
+                              side: const BorderSide(
+                                color: gold,
+                                width: 1.2,
+                              ),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(17),
                               ),
@@ -264,16 +294,25 @@ class _HomeScreenState extends State<HomeScreen> {
                       decoration: BoxDecoration(
                         color: const Color(0xFF17271D),
                         borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: gold.withOpacity(.18)),
+                        border: Border.all(
+                          color: gold.withOpacity(.18),
+                        ),
                       ),
                       child: const Row(
                         children: [
-                          Icon(Icons.groups_2_outlined, color: gold, size: 31),
+                          Icon(
+                            Icons.groups_2_outlined,
+                            color: gold,
+                            size: 31,
+                          ),
                           SizedBox(width: 12),
                           Expanded(
                             child: Text(
                               'اجتمعوا حول الطاولة، واتركوا الهواتف تدير الأسرار والتصويت.',
-                              style: TextStyle(color: muted, height: 1.5),
+                              style: TextStyle(
+                                color: muted,
+                                height: 1.5,
+                              ),
                             ),
                           ),
                         ],
@@ -288,17 +327,23 @@ class _HomeScreenState extends State<HomeScreen> {
                         _footerItem(
                           'قواعد اللعبة',
                           Icons.menu_book_outlined,
-                          () => _message('قواعد اللعبة ستضاف في مرحلة لاحقة'),
+                          () => _message(
+                            'قواعد اللعبة ستضاف في مرحلة لاحقة',
+                          ),
                         ),
                         _footerItem(
                           'الإعدادات',
                           Icons.settings_outlined,
-                          () => _message('الإعدادات ستضاف في مرحلة لاحقة'),
+                          () => _message(
+                            'الإعدادات ستضاف في مرحلة لاحقة',
+                          ),
                         ),
                         _footerItem(
                           'حول اللعبة',
                           Icons.info_outline,
-                          () => _message('معلومات اللعبة ستضاف لاحقاً'),
+                          () => _message(
+                            'معلومات اللعبة ستضاف لاحقاً',
+                          ),
                         ),
                       ],
                     ),
@@ -306,7 +351,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     const Text(
                       'نسخة أولية للواجهة — الاتصال الأونلاين قيد التطوير',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.white38, fontSize: 11),
+                      style: TextStyle(
+                        color: Colors.white38,
+                        fontSize: 11,
+                      ),
                     ),
                   ],
                 ),
@@ -318,7 +366,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 }
-
 Widget _footerItem(String label, IconData icon, VoidCallback onTap) {
   return InkWell(
     onTap: onTap,
@@ -330,7 +377,10 @@ Widget _footerItem(String label, IconData icon, VoidCallback onTap) {
         children: [
           Icon(icon, size: 16, color: muted),
           const SizedBox(width: 5),
-          Text(label, style: const TextStyle(color: muted, fontSize: 12)),
+          Text(
+            label,
+            style: const TextStyle(color: muted, fontSize: 12),
+          ),
         ],
       ),
     ),
@@ -379,6 +429,7 @@ class GoldButton extends StatelessWidget {
 
 class JoinScreen extends StatefulWidget {
   const JoinScreen({super.key, required this.playerName});
+
   final String playerName;
 
   @override
@@ -406,7 +457,11 @@ class _JoinScreenState extends State<JoinScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SizedBox(height: 30),
-              const Icon(Icons.vpn_key_outlined, color: gold, size: 64),
+              const Icon(
+                Icons.vpn_key_outlined,
+                color: gold,
+                size: 64,
+              ),
               const SizedBox(height: 24),
               const Text(
                 'أدخل رمز الغرفة',
@@ -423,7 +478,10 @@ class _JoinScreenState extends State<JoinScreen> {
                 keyboardType: TextInputType.number,
                 maxLength: 6,
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 25, letterSpacing: 8),
+                style: const TextStyle(
+                  fontSize: 25,
+                  letterSpacing: 8,
+                ),
                 decoration: const InputDecoration(
                   hintText: '••••••',
                   counterText: '',
@@ -475,7 +533,11 @@ class LobbyScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SizedBox(height: 20),
-              const Icon(Icons.groups_2_outlined, color: gold, size: 68),
+              const Icon(
+                Icons.groups_2_outlined,
+                color: gold,
+                size: 68,
+              ),
               const SizedBox(height: 14),
               const Text(
                 'غرفتك جاهزة',
@@ -492,7 +554,9 @@ class LobbyScreen extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: panel,
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: gold.withOpacity(.35)),
+                  border: Border.all(
+                    color: gold.withOpacity(.35),
+                  ),
                 ),
                 child: Column(
                   children: [
@@ -572,7 +636,10 @@ class LobbyScreen extends StatelessWidget {
 
 Widget _playerTile(String name, String detail, bool online) {
   return Container(
-    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+    padding: const EdgeInsets.symmetric(
+      horizontal: 14,
+      vertical: 12,
+    ),
     decoration: BoxDecoration(
       color: panel,
       borderRadius: BorderRadius.circular(14),
@@ -587,10 +654,15 @@ Widget _playerTile(String name, String detail, bool online) {
         Expanded(
           child: Text(
             name,
-            style: const TextStyle(fontWeight: FontWeight.bold),
+            style: const TextStyle(
+              fontWeight: FontWeight.bold,
+            ),
           ),
         ),
-        Text(detail, style: const TextStyle(color: Colors.white54)),
+        Text(
+          detail,
+          style: const TextStyle(color: Colors.white54),
+        ),
         const SizedBox(width: 8),
         Icon(
           Icons.circle,
