@@ -1,0 +1,33 @@
+name: Generate Android Folder
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Generate Android platform files
+        run: |
+          cd Mafia_Android_Project
+          flutter create --platforms=android --org com.mafia --project-name game .
+
+      - name: Commit Android files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Mafia_Android_Project/android
+          git commit -m "Generate Android platform files" || echo "No changes"
+          git push
