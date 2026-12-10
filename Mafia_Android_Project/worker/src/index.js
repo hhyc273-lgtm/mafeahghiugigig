@@ -3,6 +3,7 @@ import { DurableObject } from "cloudflare:workers";
 const MAX_PLAYERS = 12;
 const MIN_PLAYERS = 4;
 const ROOM_LIFETIME = 6 * 60 * 60 * 1000;
+const DISCONNECT_GRACE_MS = 30 * 1000;
 const PROJECT_ID = "mafia-71e1f";
 
 function response(data, status = 200) {
@@ -271,7 +272,12 @@ export class MafiaRoom extends DurableObject {
   async save(room) {
     room.lastActivity = Date.now();
     await this.ctx.storage.put("room", room);
-    await this.ctx.storage.setAlarm(Date.now() + ROOM_LIFETIME);
+
+    const deadlines = room.players
+      .filter(p => p.alive && !p.left && Number.isFinite(p.disconnectedAt))
+      .map(p => p.disconnectedAt + DISCONNECT_GRACE_MS);
+    deadlines.push(room.lastActivity + ROOM_LIFETIME);
+    await this.ctx.storage.setAlarm(Math.min(...deadlines));
 
     const directory = this.env.DIRECTORY.get(
       this.env.DIRECTORY.idFromName("main-directory")
@@ -280,7 +286,7 @@ export class MafiaRoom extends DurableObject {
     await directory.upsertRoom({
       code: room.code,
       status: room.status,
-      playerCount: room.players.filter(p => p.alive).length,
+      playerCount: room.players.filter(p => p.alive && !p.left).length,
       createdAt: room.createdAt
     });
   }
@@ -470,6 +476,7 @@ export class MafiaRoom extends DurableObject {
 
       if (member) {
         member.connected = true;
+        delete member.disconnectedAt;
         await this.save(current);
         await this.broadcast(current);
       }
@@ -1014,26 +1021,16 @@ export class MafiaRoom extends DurableObject {
       if (stillConnected) return;
 
       player.connected = false;
-      player.alive = false;
-      player.left = true;
-
-      delete room.actions[uid];
-      delete room.mafiaVotes[uid];
-      delete room.votes[uid];
+      if (!Number.isFinite(player.disconnectedAt)) {
+        player.disconnectedAt = Date.now();
+      }
 
       await this.save(room);
 
-      if (room.phase !== "waiting" && room.phase !== "finished") {
-        if (!room.players.some(p => p.alive && !p.left && p.role === "mafia")) {
-          room.phase = "finished";
-          room.status = "finished";
-          room.winner = "citizens";
-          room.lastEvent = { type: "game_finished", winner: "citizens" };
-        } else if (room.phase === "night") {
-          await this.maybeResolveNight(room);
-        } else if (room.phase === "voting") {
-          await this.maybeResolveVote(room);
-        }
+      if (room.phase === "night") {
+        await this.maybeResolveNight(room);
+      } else if (room.phase === "voting") {
+        await this.maybeResolveVote(room);
       }
 
       await this.broadcast(await this.load());
@@ -1051,28 +1048,67 @@ export class MafiaRoom extends DurableObject {
   }
 
   async alarm() {
-    const room = await this.load();
-    if (!room) return;
+    await this.exclusive(async () => {
+      const room = await this.load();
+      if (!room) return;
 
-    if (Date.now() - room.lastActivity >= ROOM_LIFETIME) {
-      const directory = this.env.DIRECTORY.get(
-        this.env.DIRECTORY.idFromName("main-directory")
-      );
+      const now = Date.now();
 
-      await directory.removeRoom(room.code);
+      if (now - room.lastActivity >= ROOM_LIFETIME) {
+        const directory = this.env.DIRECTORY.get(
+          this.env.DIRECTORY.idFromName("main-directory")
+        );
 
-      for (const socket of this.ctx.getWebSockets()) {
-        try {
-          socket.close(1000, "Room expired");
-        } catch {}
+        await directory.removeRoom(room.code);
+
+        for (const socket of this.ctx.getWebSockets()) {
+          try {
+            socket.close(1000, "Room expired");
+          } catch {}
+        }
+
+        await this.ctx.storage.deleteAll();
+        return;
       }
 
-      await this.ctx.storage.deleteAll();
-    } else {
-      await this.ctx.storage.setAlarm(
-        room.lastActivity + ROOM_LIFETIME
+      const departed = room.players.filter(
+        p => p.alive &&
+          !p.left &&
+          !p.connected &&
+          Number.isFinite(p.disconnectedAt) &&
+          now - p.disconnectedAt >= DISCONNECT_GRACE_MS
       );
-    }
+
+      for (const player of departed) {
+        player.alive = false;
+        player.connected = false;
+        player.left = true;
+        delete room.actions[player.uid];
+        delete room.mafiaVotes[player.uid];
+        delete room.votes[player.uid];
+        this.closePlayerSockets(player.uid);
+      }
+
+      if (departed.length && room.phase !== "waiting" && room.phase !== "finished") {
+        const activeMafia = room.players.some(
+          p => p.alive && !p.left && p.role === "mafia"
+        );
+
+        if (!activeMafia) {
+          room.phase = "finished";
+          room.status = "finished";
+          room.winner = "citizens";
+          room.lastEvent = { type: "game_finished", winner: "citizens" };
+        } else if (room.phase === "night") {
+          await this.maybeResolveNight(room);
+        } else if (room.phase === "voting") {
+          await this.maybeResolveVote(room);
+        }
+      }
+
+      await this.save(room);
+      await this.broadcast(await this.load());
+    });
   }
 }
 
