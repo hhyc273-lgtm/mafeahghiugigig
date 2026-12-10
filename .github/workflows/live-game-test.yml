@@ -2,6 +2,9 @@ name: Live MAFIA game integration test
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - "live-test-*"
 
 permissions:
   contents: read
