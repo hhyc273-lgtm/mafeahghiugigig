@@ -1,5 +1,5 @@
 {
-  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "mafia-game",
   "main": "src/index.js",
   "compatibility_date": "2026-12-10",
@@ -8,6 +8,10 @@
       {
         "name": "GAME",
         "class_name": "MafiaRoom"
+      },
+      {
+        "name": "DIRECTORY",
+        "class_name": "RoomDirectory"
       }
     ]
   },
@@ -15,6 +19,10 @@
     {
       "tag": "v1",
       "new_sqlite_classes": ["MafiaRoom"]
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": ["RoomDirectory"]
     }
   ]
 }
