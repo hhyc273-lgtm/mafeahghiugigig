@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
+import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 class MafiaApi {
@@ -100,6 +101,6 @@ class MafiaApi {
     final headers = await _headers();
     final wsBase = baseUrl.replaceFirst('https://', 'wss://');
     final uri = Uri.parse(wsBase + '/api/rooms/' + code + '/ws');
-    return WebSocketChannel.connect(uri, headers: headers);
+    return IOWebSocketChannel.connect(uri, headers: headers);
   }
 }
