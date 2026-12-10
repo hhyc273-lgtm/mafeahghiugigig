@@ -1,0 +1,1 @@
+Trigger controlled live integration test for 6-player and 12-player matches against the deployed MAFIA Worker.
