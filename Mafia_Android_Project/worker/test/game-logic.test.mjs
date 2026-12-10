@@ -168,11 +168,10 @@ test("a public vote tie eliminates nobody", async () => {
     player("m1", "mafia"),
     player("d1", "doctor"),
     player("x1", "detective"),
-    player("c1", "citizen"),
-    player("c2", "citizen")
+    player("c1", "citizen")
   ], "voting");
   const room = await game.load();
-  room.votes = { m1: "c1", d1: "c2", x1: "c1", c1: "c2", c2: "c1" };
+  room.votes = { m1: "c1", d1: "c1", x1: "d1", c1: "d1" };
   await game.save(room);
   await game.maybeResolveVote(room);
   const after = await stored.get("room");
