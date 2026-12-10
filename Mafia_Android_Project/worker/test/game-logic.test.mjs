@@ -254,3 +254,17 @@ test("a WebSocket reconnect before the deadline restores the player and clears t
     globalThis.WebSocketPair = originalPair;
   }
 });
+
+test("a permanently departed waiting-room player frees a slot and nickname", async () => {
+  const players = Array.from({ length: 12 }, (_, index) =>
+    player(`p${index}`, index === 0 ? "mafia" : "citizen")
+  );
+  players[4].alive = false;
+  players[4].left = true;
+  const { game, stored } = makeRoom(players, "waiting");
+  const result = await game.joinRoom({ uid: "new-player", nickname: "p4" });
+  assert.equal(result.success, true);
+  const after = await stored.get("room");
+  assert.equal(after.players.length, 13);
+  assert.equal(after.players.filter(p => p.alive && !p.left).length, 12);
+});
