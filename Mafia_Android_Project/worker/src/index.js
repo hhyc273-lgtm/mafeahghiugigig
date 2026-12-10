@@ -3,6 +3,7 @@ import { DurableObject } from "cloudflare:workers";
 const MAX_PLAYERS = 12;
 const MIN_PLAYERS = 4;
 const ROOM_LIFETIME = 6 * 60 * 60 * 1000;
+const DISCONNECT_GRACE_MS = 30 * 1000;
 const PROJECT_ID = "mafia-71e1f";
 
 function response(data, status = 200) {
@@ -268,10 +269,15 @@ export class MafiaRoom extends DurableObject {
     return await this.ctx.storage.get("room");
   }
 
-  async save(room) {
-    room.lastActivity = Date.now();
+  async save(room, updateActivity = true) {
+    if (updateActivity) room.lastActivity = Date.now();
     await this.ctx.storage.put("room", room);
-    await this.ctx.storage.setAlarm(Date.now() + ROOM_LIFETIME);
+
+    const deadlines = room.players
+      .filter(p => p.alive && !p.left && Number.isFinite(p.disconnectedAt))
+      .map(p => p.disconnectedAt + DISCONNECT_GRACE_MS);
+    deadlines.push(room.lastActivity + ROOM_LIFETIME);
+    await this.ctx.storage.setAlarm(Math.min(...deadlines));
 
     const directory = this.env.DIRECTORY.get(
       this.env.DIRECTORY.idFromName("main-directory")
@@ -280,7 +286,7 @@ export class MafiaRoom extends DurableObject {
     await directory.upsertRoom({
       code: room.code,
       status: room.status,
-      playerCount: room.players.filter(p => p.alive).length,
+      playerCount: room.players.filter(p => p.alive && !p.left).length,
       createdAt: room.createdAt
     });
   }
@@ -304,7 +310,8 @@ export class MafiaRoom extends DurableObject {
           nickname: data.nickname,
           role: null,
           alive: true,
-          connected: false
+          connected: false,
+          left: false
         }],
         actions: {},
         votes: {},
@@ -336,7 +343,7 @@ export class MafiaRoom extends DurableObject {
       const existing = room.players.find(p => p.uid === data.uid);
 
       if (existing) {
-        if (!existing.alive) {
+        if (!existing.alive || existing.left) {
           return { success: false, error: "تم إخراجك من اللعبة." };
         }
 
@@ -355,12 +362,17 @@ export class MafiaRoom extends DurableObject {
         return { success: false, error: "اللعبة بدأت بالفعل." };
       }
 
-      if (room.players.length >= MAX_PLAYERS) {
+      const activePlayerCount = room.players.filter(
+        p => p.alive && !p.left
+      ).length;
+
+      if (activePlayerCount >= MAX_PLAYERS) {
         return { success: false, error: "الغرفة ممتلئة." };
       }
 
       if (room.players.some(
-        p => p.nickname.toLowerCase() === data.nickname.toLowerCase()
+        p => p.alive && !p.left &&
+          p.nickname.toLowerCase() === data.nickname.toLowerCase()
       )) {
         return { success: false, error: "الاسم مستخدم في الغرفة." };
       }
@@ -370,7 +382,8 @@ export class MafiaRoom extends DurableObject {
         nickname: data.nickname,
         role: null,
         alive: true,
-        connected: false
+        connected: false,
+        left: false
       });
 
       await this.save(room);
@@ -387,7 +400,7 @@ export class MafiaRoom extends DurableObject {
   stateFor(room, uid) {
     const player = room.players.find(p => p.uid === uid);
 
-    if (!player || !player.alive) {
+    if (!player || !player.alive || player.left) {
       return { error: "لا يمكنك مشاهدة هذه الغرفة." };
     }
 
@@ -396,7 +409,7 @@ export class MafiaRoom extends DurableObject {
       status: room.status,
       phase: room.phase,
       round: room.round,
-      players: room.players.filter(p => p.alive).map(p => ({
+      players: room.players.filter(p => p.alive && !p.left).map(p => ({
         id: p.uid,
         nickname: p.nickname,
         connected: p.connected
@@ -412,10 +425,10 @@ export class MafiaRoom extends DurableObject {
 
     if (player.role === "mafia") {
       state.mafiaMembers = room.players
-        .filter(p => p.alive && p.role === "mafia")
+        .filter(p => p.alive && !p.left && p.role === "mafia")
         .map(p => ({ id: p.uid, nickname: p.nickname }));
 
-      state.mafiaChat = room.mafiaChat;
+      state.mafiaChat = room.phase === "night" ? room.mafiaChat : [];
     }
 
     if (player.role === "detective") {
@@ -446,7 +459,7 @@ export class MafiaRoom extends DurableObject {
     const uid = request.headers.get("x-player-uid");
     const room = await this.load();
     const player = room?.players.find(
-      p => p.uid === uid && p.alive
+      p => p.uid === uid && p.alive && !p.left
     );
 
     if (!player) {
@@ -463,11 +476,12 @@ export class MafiaRoom extends DurableObject {
     await this.exclusive(async () => {
       const current = await this.load();
       const member = current?.players.find(
-        p => p.uid === uid && p.alive
+        p => p.uid === uid && p.alive && !p.left
       );
 
       if (member) {
         member.connected = true;
+        delete member.disconnectedAt;
         await this.save(current);
         await this.broadcast(current);
       }
@@ -505,7 +519,7 @@ export class MafiaRoom extends DurableObject {
         const room = await this.load();
 
         const player = room?.players.find(
-          p => p.uid === info.uid && p.alive && p.connected
+          p => p.uid === info.uid && p.alive && !p.left && p.connected
         );
 
         if (!player || player.role !== "mafia" || room.phase !== "night") {
@@ -534,7 +548,8 @@ export class MafiaRoom extends DurableObject {
             p => p.uid === recipientInfo?.uid
           );
 
-          if (recipient?.alive && recipient.role === "mafia") {
+          if (recipient?.alive && !recipient.left &&
+              recipient.connected && recipient.role === "mafia") {
             this.send(ws, { type: "chat", message });
           }
         }
@@ -579,7 +594,7 @@ export class MafiaRoom extends DurableObject {
       }
 
       const player = room.players.find(
-        p => p.uid === uid && p.alive && p.connected
+        p => p.uid === uid && p.alive && !p.left && p.connected
       );
 
       if (!player) {
@@ -596,8 +611,19 @@ export class MafiaRoom extends DurableObject {
           return { success: false, error: "اللعبة بدأت بالفعل." };
         }
 
+        const reconnectPending = room.players.some(
+          p => p.alive && !p.left && !p.connected
+        );
+
+        if (reconnectPending) {
+          return {
+            success: false,
+            error: "انتظر عودة اللاعبين المنقطعين أو انتهاء مهلة 30 ثانية."
+          };
+        }
+
         const active = room.players.filter(
-          p => p.alive && p.connected
+          p => p.alive && !p.left && p.connected
         );
 
         if (active.length < MIN_PLAYERS || active.length > MAX_PLAYERS) {
@@ -651,6 +677,12 @@ export class MafiaRoom extends DurableObject {
           return { success: false, error: "الهدف غير صالح." };
         }
 
+        if (room.mafiaVotes[uid]) {
+          return room.mafiaVotes[uid] === target.uid
+            ? { success: true }
+            : { success: false, error: "تم تسجيل تصويتك بالفعل." };
+        }
+
         room.mafiaVotes[uid] = target.uid;
 
         await this.save(room);
@@ -671,6 +703,12 @@ export class MafiaRoom extends DurableObject {
 
         if (!target) {
           return { success: false, error: "الهدف غير صالح." };
+        }
+
+        if (room.actions[uid]) {
+          return room.actions[uid].targetId === target.uid
+            ? { success: true }
+            : { success: false, error: "تم تسجيل قرارك بالفعل." };
         }
 
         room.actions[uid] = {
@@ -700,6 +738,12 @@ export class MafiaRoom extends DurableObject {
           return { success: false, error: "الهدف غير صالح." };
         }
 
+        if (room.actions[uid]) {
+          return room.actions[uid].targetId === target.uid
+            ? { success: true }
+            : { success: false, error: "تم تسجيل قرارك بالفعل." };
+        }
+
         room.actions[uid] = {
           type: "detective",
           targetId: target.uid
@@ -723,6 +767,12 @@ export class MafiaRoom extends DurableObject {
 
         if (!target) {
           return { success: false, error: "الهدف غير صالح." };
+        }
+
+        if (room.votes[uid]) {
+          return room.votes[uid] === target.uid
+            ? { success: true }
+            : { success: false, error: "تم تسجيل تصويتك بالفعل." };
         }
 
         room.votes[uid] = target.uid;
@@ -775,7 +825,7 @@ export class MafiaRoom extends DurableObject {
     if (room.phase !== "night") return;
 
     const active = room.players.filter(
-      p => p.alive && p.connected
+      p => p.alive && !p.left && p.connected
     );
 
     const mafia = active.filter(p => p.role === "mafia");
@@ -791,7 +841,7 @@ export class MafiaRoom extends DurableObject {
 
   async resolveNight(room) {
     const mafia = room.players.filter(
-      p => p.alive && p.connected && p.role === "mafia"
+      p => p.alive && !p.left && p.connected && p.role === "mafia"
     );
 
     const tally = {};
@@ -820,7 +870,7 @@ export class MafiaRoom extends DurableObject {
 
     const protectedIds = new Set(
       room.players
-        .filter(p => p.alive && p.connected && p.role === "doctor")
+        .filter(p => p.alive && !p.left && p.connected && p.role === "doctor")
         .map(p => room.actions[p.uid]?.targetId)
         .filter(Boolean)
     );
@@ -840,7 +890,7 @@ export class MafiaRoom extends DurableObject {
     }
 
     for (const detective of room.players.filter(
-      p => p.alive && p.connected && p.role === "detective"
+      p => p.alive && !p.left && p.connected && p.role === "detective"
     )) {
       const targetId = room.actions[detective.uid]?.targetId;
       const target = room.players.find(p => p.uid === targetId);
@@ -863,20 +913,21 @@ export class MafiaRoom extends DurableObject {
     room.mafiaVotes = {};
 
     const detective = room.players.find(
-      p => p.role === "detective"
+      p => p.role === "detective" && !p.left
     );
 
     const doctors = room.players.filter(
-      p => p.role === "doctor"
+      p => p.role === "doctor" && !p.left
     );
 
+    // A citizen who leaves is no longer a required survivor, but leaving
+    // must never count as a citizen killed by the mafia.
     const citizens = room.players.filter(
       p => p.role === "citizen"
     );
 
     const mafiaWin =
-      detective &&
-      room.nightKilledIds.includes(detective.uid) &&
+      (!detective || room.nightKilledIds.includes(detective.uid)) &&
       doctors.every(p => room.nightKilledIds.includes(p.uid)) &&
       citizens.some(p => room.nightKilledIds.includes(p.uid));
 
@@ -911,7 +962,7 @@ export class MafiaRoom extends DurableObject {
     if (room.phase !== "voting") return;
 
     const voters = room.players.filter(
-      p => p.alive && p.connected
+      p => p.alive && !p.left && p.connected
     );
 
     if (voters.some(p => !room.votes[p.uid])) return;
@@ -999,7 +1050,7 @@ export class MafiaRoom extends DurableObject {
       if (!room) return;
 
       const player = room.players.find(
-        p => p.uid === uid && p.alive
+        p => p.uid === uid && p.alive && !p.left
       );
 
       if (!player) return;
@@ -1012,7 +1063,11 @@ export class MafiaRoom extends DurableObject {
       if (stillConnected) return;
 
       player.connected = false;
+      if (!Number.isFinite(player.disconnectedAt)) {
+        player.disconnectedAt = Date.now();
+      }
 
+      // A disconnected player must not leave a pending night action or vote behind.
       delete room.actions[uid];
       delete room.mafiaVotes[uid];
       delete room.votes[uid];
@@ -1040,28 +1095,67 @@ export class MafiaRoom extends DurableObject {
   }
 
   async alarm() {
-    const room = await this.load();
-    if (!room) return;
+    await this.exclusive(async () => {
+      const room = await this.load();
+      if (!room) return;
 
-    if (Date.now() - room.lastActivity >= ROOM_LIFETIME) {
-      const directory = this.env.DIRECTORY.get(
-        this.env.DIRECTORY.idFromName("main-directory")
-      );
+      const now = Date.now();
 
-      await directory.removeRoom(room.code);
+      if (now - room.lastActivity >= ROOM_LIFETIME) {
+        const directory = this.env.DIRECTORY.get(
+          this.env.DIRECTORY.idFromName("main-directory")
+        );
 
-      for (const socket of this.ctx.getWebSockets()) {
-        try {
-          socket.close(1000, "Room expired");
-        } catch {}
+        await directory.removeRoom(room.code);
+
+        for (const socket of this.ctx.getWebSockets()) {
+          try {
+            socket.close(1000, "Room expired");
+          } catch {}
+        }
+
+        await this.ctx.storage.deleteAll();
+        return;
       }
 
-      await this.ctx.storage.deleteAll();
-    } else {
-      await this.ctx.storage.setAlarm(
-        room.lastActivity + ROOM_LIFETIME
+      const departed = room.players.filter(
+        p => p.alive &&
+          !p.left &&
+          !p.connected &&
+          Number.isFinite(p.disconnectedAt) &&
+          now - p.disconnectedAt >= DISCONNECT_GRACE_MS
       );
-    }
+
+      for (const player of departed) {
+        player.alive = false;
+        player.connected = false;
+        player.left = true;
+        delete room.actions[player.uid];
+        delete room.mafiaVotes[player.uid];
+        delete room.votes[player.uid];
+        this.closePlayerSockets(player.uid);
+      }
+
+      if (departed.length && room.phase !== "waiting" && room.phase !== "finished") {
+        const activeMafia = room.players.some(
+          p => p.alive && !p.left && p.role === "mafia"
+        );
+
+        if (!activeMafia) {
+          room.phase = "finished";
+          room.status = "finished";
+          room.winner = "citizens";
+          room.lastEvent = { type: "game_finished", winner: "citizens" };
+        } else if (room.phase === "night") {
+          await this.maybeResolveNight(room);
+        } else if (room.phase === "voting") {
+          await this.maybeResolveVote(room);
+        }
+      }
+
+      await this.save(room, false);
+      await this.broadcast(await this.load());
+    });
   }
 }
 

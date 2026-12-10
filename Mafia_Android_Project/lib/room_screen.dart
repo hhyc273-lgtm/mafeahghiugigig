@@ -52,6 +52,7 @@ class _RoomScreenState extends State<RoomScreen> {
     try {
       final channel = await MafiaApi.connect(widget.roomCode);
       _channel = channel;
+      await channel.ready.timeout(const Duration(seconds: 15));
       _subscription = channel.stream.listen(
         _onSocketMessage,
         onError: (_) {
@@ -75,9 +76,12 @@ class _RoomScreenState extends State<RoomScreen> {
         setState(() {
           _connecting = false;
           _connectionError = null;
+          _submitted = false;
         });
       }
     } catch (error) {
+      _channel?.sink.close();
+      _channel = null;
       if (mounted) {
         setState(() {
           _connecting = false;
@@ -137,11 +141,19 @@ class _RoomScreenState extends State<RoomScreen> {
 
   Future<void> _act(String action, {String? targetId}) async {
     if (_busy || _submitted) return;
+    final submittedPhase = _state['phase']?.toString() ?? '';
+    final submittedRound = (_state['round'] as num?)?.toInt() ?? 0;
     setState(() => _busy = true);
     try {
       await MafiaApi.action(widget.roomCode, action, targetId: targetId);
       if (mounted) {
-        setState(() => _submitted = true);
+        setState(() {
+          final currentPhase = _state['phase']?.toString() ?? '';
+          final currentRound = (_state['round'] as num?)?.toInt() ?? 0;
+          if (currentPhase == submittedPhase && currentRound == submittedRound) {
+            _submitted = true;
+          }
+        });
         _message('تم إرسال قرارك.');
       }
     } catch (error) {
