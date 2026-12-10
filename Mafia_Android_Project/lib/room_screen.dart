@@ -75,6 +75,7 @@ class _RoomScreenState extends State<RoomScreen> {
         setState(() {
           _connecting = false;
           _connectionError = null;
+          _submitted = false;
         });
       }
     } catch (error) {
