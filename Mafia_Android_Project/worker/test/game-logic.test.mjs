@@ -36,7 +36,12 @@ function makeRoom(players, phase = "night") {
     getWebSockets: () => sockets,
     acceptWebSocket: socket => sockets.push(socket)
   };
-  const env = { DIRECTORY: { get: () => directory } };
+  const env = {
+    DIRECTORY: {
+      idFromName: () => "directory",
+      get: () => directory
+    }
+  };
   const game = new MafiaRoom(ctx, env);
   const room = {
     code: "ABC234",
