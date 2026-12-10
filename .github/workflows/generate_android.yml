@@ -54,5 +54,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Run Worker game logic regression tests
+        working-directory: Mafia_Android_Project/worker
+        run: node --test test/*.test.mjs
+
       - name: Validate Cloudflare Worker configuration
         run: npx --yes wrangler@4 deploy --dry-run --config Mafia_Android_Project/worker/wrangler.jsonc
