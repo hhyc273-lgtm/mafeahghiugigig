@@ -507,7 +507,7 @@ export class MafiaRoom extends DurableObject {
         const room = await this.load();
 
         const player = room?.players.find(
-          p => p.uid === info.uid && p.alive && p.connected
+          p => p.uid === info.uid && p.alive && !p.left && p.connected
         );
 
         if (!player || player.role !== "mafia" || room.phase !== "night") {
@@ -581,7 +581,7 @@ export class MafiaRoom extends DurableObject {
       }
 
       const player = room.players.find(
-        p => p.uid === uid && p.alive && !p.left && !p.left && p.connected
+        p => p.uid === uid && p.alive && !p.left && p.connected
       );
 
       if (!player) {
