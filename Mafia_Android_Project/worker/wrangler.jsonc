@@ -1,0 +1,20 @@
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "mafia-game",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-10",
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "GAME",
+        "class_name": "MafiaRoom"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["MafiaRoom"]
+    }
+  ]
+}
