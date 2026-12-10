@@ -543,7 +543,8 @@ export class MafiaRoom extends DurableObject {
             p => p.uid === recipientInfo?.uid
           );
 
-          if (recipient?.alive && recipient.role === "mafia") {
+          if (recipient?.alive && !recipient.left &&
+              recipient.connected && recipient.role === "mafia") {
             this.send(ws, { type: "chat", message });
           }
         }
@@ -603,6 +604,17 @@ export class MafiaRoom extends DurableObject {
       if (action === "start") {
         if (room.phase !== "waiting") {
           return { success: false, error: "اللعبة بدأت بالفعل." };
+        }
+
+        const reconnectPending = room.players.some(
+          p => p.alive && !p.left && !p.connected
+        );
+
+        if (reconnectPending) {
+          return {
+            success: false,
+            error: "انتظر عودة اللاعبين المنقطعين أو انتهاء مهلة 30 ثانية."
+          };
         }
 
         const active = room.players.filter(
