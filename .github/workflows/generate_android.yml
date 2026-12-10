@@ -1,15 +1,19 @@
-name: Generate Android Folder
+name: Validate MAFIA Android and Worker
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+      - fix/project-audit
+  pull_request:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  generate:
+  android:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -18,16 +22,37 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          cache: true
 
-      - name: Generate Android platform files
-        run: |
-          cd Mafia_Android_Project
-          flutter create --platforms=android --org com.mafia --project-name game .
+      - name: Install Flutter dependencies
+        working-directory: Mafia_Android_Project
+        run: flutter pub get
 
-      - name: Commit Android files
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Mafia_Android_Project/android
-          git commit -m "Generate Android platform files" || echo "No changes"
-          git push
+      - name: Format Dart source
+        working-directory: Mafia_Android_Project
+        run: dart format lib
+
+      - name: Analyze Flutter project
+        working-directory: Mafia_Android_Project
+        run: flutter analyze
+
+      - name: Build Android APK
+        working-directory: Mafia_Android_Project
+        run: flutter build apk --release
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mafia-android-release
+          path: Mafia_Android_Project/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  worker:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate Cloudflare Worker configuration
+        run: npx --yes wrangler@4 deploy --dry-run --config Mafia_Android_Project/worker/wrangler.jsonc
