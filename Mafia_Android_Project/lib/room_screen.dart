@@ -141,11 +141,19 @@ class _RoomScreenState extends State<RoomScreen> {
 
   Future<void> _act(String action, {String? targetId}) async {
     if (_busy || _submitted) return;
+    final submittedPhase = _state['phase']?.toString() ?? '';
+    final submittedRound = (_state['round'] as num?)?.toInt() ?? 0;
     setState(() => _busy = true);
     try {
       await MafiaApi.action(widget.roomCode, action, targetId: targetId);
       if (mounted) {
-        setState(() => _submitted = true);
+        setState(() {
+          final currentPhase = _state['phase']?.toString() ?? '';
+          final currentRound = (_state['round'] as num?)?.toInt() ?? 0;
+          if (currentPhase == submittedPhase && currentRound == submittedRound) {
+            _submitted = true;
+          }
+        });
         _message('تم إرسال قرارك.');
       }
     } catch (error) {
