@@ -269,8 +269,8 @@ export class MafiaRoom extends DurableObject {
     return await this.ctx.storage.get("room");
   }
 
-  async save(room) {
-    room.lastActivity = Date.now();
+  async save(room, updateActivity = true) {
+    if (updateActivity) room.lastActivity = Date.now();
     await this.ctx.storage.put("room", room);
 
     const deadlines = room.players
@@ -1106,7 +1106,7 @@ export class MafiaRoom extends DurableObject {
         }
       }
 
-      await this.save(room);
+      await this.save(room, false);
       await this.broadcast(await this.load());
     });
   }
