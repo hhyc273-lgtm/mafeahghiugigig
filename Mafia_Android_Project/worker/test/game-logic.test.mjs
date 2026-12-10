@@ -180,3 +180,16 @@ test("a public vote tie eliminates nobody", async () => {
   assert.equal(after.lastEvent.type, "vote_tie");
   assert.equal(after.phase, "night");
 });
+
+test("the game cannot start while a player is still inside the reconnect grace period", async () => {
+  const { game } = makeRoom([
+    player("m1", "mafia"),
+    player("d1", "doctor", false),
+    player("x1", "detective"),
+    player("c1", "citizen"),
+    player("c2", "citizen")
+  ], "waiting");
+  const result = await game.command("m1", { action: "start" });
+  assert.equal(result.success, false);
+  assert.match(result.error, /انتهاء مهلة 30 ثانية/);
+});
