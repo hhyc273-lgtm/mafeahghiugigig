@@ -423,7 +423,7 @@ export class MafiaRoom extends DurableObject {
         .filter(p => p.alive && !p.left && p.role === "mafia")
         .map(p => ({ id: p.uid, nickname: p.nickname }));
 
-      state.mafiaChat = room.mafiaChat;
+      state.mafiaChat = room.phase === "night" ? room.mafiaChat : [];
     }
 
     if (player.role === "detective") {
@@ -1024,6 +1024,11 @@ export class MafiaRoom extends DurableObject {
       if (!Number.isFinite(player.disconnectedAt)) {
         player.disconnectedAt = Date.now();
       }
+
+      // A disconnected player must not leave a pending night action or vote behind.
+      delete room.actions[uid];
+      delete room.mafiaVotes[uid];
+      delete room.votes[uid];
 
       await this.save(room);
 
