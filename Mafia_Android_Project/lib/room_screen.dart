@@ -52,6 +52,7 @@ class _RoomScreenState extends State<RoomScreen> {
     try {
       final channel = await MafiaApi.connect(widget.roomCode);
       _channel = channel;
+      await channel.ready.timeout(const Duration(seconds: 15));
       _subscription = channel.stream.listen(
         _onSocketMessage,
         onError: (_) {
@@ -79,6 +80,8 @@ class _RoomScreenState extends State<RoomScreen> {
         });
       }
     } catch (error) {
+      _channel?.sink.close();
+      _channel = null;
       if (mounted) {
         setState(() {
           _connecting = false;
