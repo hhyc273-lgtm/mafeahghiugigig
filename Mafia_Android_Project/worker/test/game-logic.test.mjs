@@ -192,3 +192,65 @@ test("the game cannot start while a player is still inside the reconnect grace p
   assert.equal(result.success, false);
   assert.match(result.error, /انتهاء مهلة 30 ثانية/);
 });
+
+test("a WebSocket reconnect before the deadline restores the player and clears the deadline", async () => {
+  const { game, stored, sockets } = makeRoom([
+    player("m1", "mafia", false),
+    player("d1", "doctor"),
+    player("x1", "detective"),
+    player("c1", "citizen")
+  ]);
+  const room = await game.load();
+  room.players[0].disconnectedAt = Date.now();
+  await game.save(room);
+
+  const originalResponse = globalThis.Response;
+  const originalWebSocket = globalThis.WebSocket;
+  const originalPair = globalThis.WebSocketPair;
+  class FakeResponse {
+    constructor(body, init) {
+      this.body = body;
+      this.status = init?.status;
+      this.webSocket = init?.webSocket;
+    }
+  }
+  const server = {
+    readyState: 1,
+    attachment: null,
+    serializeAttachment(value) { this.attachment = value; },
+    deserializeAttachment() { return this.attachment; },
+    send() {},
+    close() {}
+  };
+  const client = {};
+  class FakeWebSocketPair {
+    constructor() { this[0] = client; this[1] = server; }
+  }
+  try {
+    globalThis.Response = FakeResponse;
+    globalThis.WebSocket = { OPEN: 1 };
+    globalThis.WebSocketPair = FakeWebSocketPair;
+    const request = {
+      url: "https://mafia-game.example/api/rooms/ABC234/ws",
+      headers: {
+        get(name) {
+          return {
+            upgrade: "websocket",
+            "x-player-uid": "m1"
+          }[name.toLowerCase()] ?? null;
+        }
+      }
+    };
+    const response = await game.fetch(request);
+    assert.equal(response.status, 101);
+    const after = await stored.get("room");
+    const reconnected = after.players.find(p => p.uid === "m1");
+    assert.equal(reconnected.connected, true);
+    assert.equal(reconnected.disconnectedAt, undefined);
+    assert.ok(sockets.includes(server));
+  } finally {
+    globalThis.Response = originalResponse;
+    globalThis.WebSocket = originalWebSocket;
+    globalThis.WebSocketPair = originalPair;
+  }
+});
