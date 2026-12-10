@@ -677,6 +677,12 @@ export class MafiaRoom extends DurableObject {
           return { success: false, error: "الهدف غير صالح." };
         }
 
+        if (room.mafiaVotes[uid]) {
+          return room.mafiaVotes[uid] === target.uid
+            ? { success: true }
+            : { success: false, error: "تم تسجيل تصويتك بالفعل." };
+        }
+
         room.mafiaVotes[uid] = target.uid;
 
         await this.save(room);
@@ -697,6 +703,12 @@ export class MafiaRoom extends DurableObject {
 
         if (!target) {
           return { success: false, error: "الهدف غير صالح." };
+        }
+
+        if (room.actions[uid]) {
+          return room.actions[uid].targetId === target.uid
+            ? { success: true }
+            : { success: false, error: "تم تسجيل قرارك بالفعل." };
         }
 
         room.actions[uid] = {
@@ -726,6 +738,12 @@ export class MafiaRoom extends DurableObject {
           return { success: false, error: "الهدف غير صالح." };
         }
 
+        if (room.actions[uid]) {
+          return room.actions[uid].targetId === target.uid
+            ? { success: true }
+            : { success: false, error: "تم تسجيل قرارك بالفعل." };
+        }
+
         room.actions[uid] = {
           type: "detective",
           targetId: target.uid
@@ -749,6 +767,12 @@ export class MafiaRoom extends DurableObject {
 
         if (!target) {
           return { success: false, error: "الهدف غير صالح." };
+        }
+
+        if (room.votes[uid]) {
+          return room.votes[uid] === target.uid
+            ? { success: true }
+            : { success: false, error: "تم تسجيل تصويتك بالفعل." };
         }
 
         room.votes[uid] = target.uid;
