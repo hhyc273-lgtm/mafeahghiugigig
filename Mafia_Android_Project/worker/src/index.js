@@ -430,7 +430,6 @@ export class MafiaRoom extends DurableObject {
     if (!room) return { error: "الغرفة غير موجودة." };
     return this.stateFor(room, uid);
   }
-
   async fetch(request) {
     const url = new URL(request.url);
 
