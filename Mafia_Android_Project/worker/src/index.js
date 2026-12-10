@@ -362,12 +362,17 @@ export class MafiaRoom extends DurableObject {
         return { success: false, error: "اللعبة بدأت بالفعل." };
       }
 
-      if (room.players.length >= MAX_PLAYERS) {
+      const activePlayerCount = room.players.filter(
+        p => p.alive && !p.left
+      ).length;
+
+      if (activePlayerCount >= MAX_PLAYERS) {
         return { success: false, error: "الغرفة ممتلئة." };
       }
 
       if (room.players.some(
-        p => p.nickname.toLowerCase() === data.nickname.toLowerCase()
+        p => p.alive && !p.left &&
+          p.nickname.toLowerCase() === data.nickname.toLowerCase()
       )) {
         return { success: false, error: "الاسم مستخدم في الغرفة." };
       }
