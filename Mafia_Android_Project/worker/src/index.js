@@ -57,6 +57,8 @@ async function verifyUser(request) {
 
   if (!token) throw new Error("يجب تسجيل الدخول أولاً");
 
+  if (token.length > 8192) throw new Error("رمز الدخول غير صالح");
+
   const parts = token.split(".");
   if (parts.length !== 3) throw new Error("رمز الدخول غير صالح");
 
@@ -96,10 +98,14 @@ async function verifyUser(request) {
     !valid ||
     claims.aud !== PROJECT_ID ||
     claims.iss !== `https://securetoken.google.com/${PROJECT_ID}` ||
-    !claims.sub ||
+    typeof claims.sub !== "string" ||
     claims.sub.length > 128 ||
+    !Number.isFinite(claims.exp) ||
     claims.exp <= now ||
-    claims.iat > now + 60
+    !Number.isFinite(claims.iat) ||
+    claims.iat > now + 60 ||
+    !Number.isFinite(claims.auth_time) ||
+    claims.auth_time > now + 60
   ) {
     throw new Error("انتهت صلاحية تسجيل الدخول أو أن الرمز غير صالح");
   }
@@ -220,13 +226,8 @@ export default {
         const headers = new Headers(request.headers);
         headers.set("x-player-uid", uid);
 
-        const forwarded = new Request(
-          "https://room.internal/ws",
-          {
-            method: "GET",
-            headers
-          }
-        );
+        // Clone the original upgrade request so Cloudflare preserves its WebSocket metadata.
+        const forwarded = new Request(request, { headers });
 
         return await room.fetch(forwarded);
       }
@@ -303,7 +304,7 @@ export class MafiaRoom extends DurableObject {
           nickname: data.nickname,
           role: null,
           alive: true,
-          connected: true
+          connected: false
         }],
         actions: {},
         votes: {},
@@ -339,7 +340,7 @@ export class MafiaRoom extends DurableObject {
           return { success: false, error: "تم إخراجك من اللعبة." };
         }
 
-        existing.connected = true;
+        existing.connected = false;
         await this.save(room);
         await this.broadcast(room);
 
@@ -369,7 +370,7 @@ export class MafiaRoom extends DurableObject {
         nickname: data.nickname,
         role: null,
         alive: true,
-        connected: true
+        connected: false
       });
 
       await this.save(room);
@@ -434,7 +435,7 @@ export class MafiaRoom extends DurableObject {
   async fetch(request) {
     const url = new URL(request.url);
 
-    if (url.pathname !== "/ws") {
+    if (!url.pathname.endsWith("/ws")) {
       return new Response("Not found", { status: 404 });
     }
 
@@ -1002,6 +1003,13 @@ export class MafiaRoom extends DurableObject {
       );
 
       if (!player) return;
+
+      // A player may briefly have overlapping sockets during reconnect.
+      const stillConnected = this.ctx.getWebSockets().some(ws => {
+        const attachment = ws.deserializeAttachment();
+        return attachment?.uid === uid && ws.readyState === WebSocket.OPEN;
+      });
+      if (stillConnected) return;
 
       player.connected = false;
 
