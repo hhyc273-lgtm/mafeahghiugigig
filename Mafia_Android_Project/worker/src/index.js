@@ -879,15 +879,16 @@ export class MafiaRoom extends DurableObject {
       p => p.role === "doctor" && !p.left
     );
 
+    // A citizen who leaves is no longer a required survivor, but leaving
+    // must never count as a citizen killed by the mafia.
     const citizens = room.players.filter(
-      p => p.role === "citizen" && !p.left
+      p => p.role === "citizen"
     );
 
     const mafiaWin =
       (!detective || room.nightKilledIds.includes(detective.uid)) &&
       doctors.every(p => room.nightKilledIds.includes(p.uid)) &&
-      (citizens.length === 0 ||
-        citizens.some(p => room.nightKilledIds.includes(p.uid)));
+      citizens.some(p => room.nightKilledIds.includes(p.uid));
 
     if (mafiaWin) {
       room.phase = "finished";
