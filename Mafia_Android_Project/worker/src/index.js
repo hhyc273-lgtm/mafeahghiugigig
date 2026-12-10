@@ -304,7 +304,8 @@ export class MafiaRoom extends DurableObject {
           nickname: data.nickname,
           role: null,
           alive: true,
-          connected: false
+          connected: false,
+          left: false
         }],
         actions: {},
         votes: {},
@@ -336,7 +337,7 @@ export class MafiaRoom extends DurableObject {
       const existing = room.players.find(p => p.uid === data.uid);
 
       if (existing) {
-        if (!existing.alive) {
+        if (!existing.alive || existing.left) {
           return { success: false, error: "تم إخراجك من اللعبة." };
         }
 
@@ -370,7 +371,8 @@ export class MafiaRoom extends DurableObject {
         nickname: data.nickname,
         role: null,
         alive: true,
-        connected: false
+        connected: false,
+        left: false
       });
 
       await this.save(room);
@@ -387,7 +389,7 @@ export class MafiaRoom extends DurableObject {
   stateFor(room, uid) {
     const player = room.players.find(p => p.uid === uid);
 
-    if (!player || !player.alive) {
+    if (!player || !player.alive || player.left) {
       return { error: "لا يمكنك مشاهدة هذه الغرفة." };
     }
 
@@ -396,7 +398,7 @@ export class MafiaRoom extends DurableObject {
       status: room.status,
       phase: room.phase,
       round: room.round,
-      players: room.players.filter(p => p.alive).map(p => ({
+      players: room.players.filter(p => p.alive && !p.left).map(p => ({
         id: p.uid,
         nickname: p.nickname,
         connected: p.connected
@@ -412,7 +414,7 @@ export class MafiaRoom extends DurableObject {
 
     if (player.role === "mafia") {
       state.mafiaMembers = room.players
-        .filter(p => p.alive && p.role === "mafia")
+        .filter(p => p.alive && !p.left && p.role === "mafia")
         .map(p => ({ id: p.uid, nickname: p.nickname }));
 
       state.mafiaChat = room.mafiaChat;
@@ -446,7 +448,7 @@ export class MafiaRoom extends DurableObject {
     const uid = request.headers.get("x-player-uid");
     const room = await this.load();
     const player = room?.players.find(
-      p => p.uid === uid && p.alive
+      p => p.uid === uid && p.alive && !p.left
     );
 
     if (!player) {
@@ -463,7 +465,7 @@ export class MafiaRoom extends DurableObject {
     await this.exclusive(async () => {
       const current = await this.load();
       const member = current?.players.find(
-        p => p.uid === uid && p.alive
+        p => p.uid === uid && p.alive && !p.left
       );
 
       if (member) {
@@ -579,7 +581,7 @@ export class MafiaRoom extends DurableObject {
       }
 
       const player = room.players.find(
-        p => p.uid === uid && p.alive && p.connected
+        p => p.uid === uid && p.alive && !p.left && !p.left && p.connected
       );
 
       if (!player) {
@@ -597,7 +599,7 @@ export class MafiaRoom extends DurableObject {
         }
 
         const active = room.players.filter(
-          p => p.alive && p.connected
+          p => p.alive && !p.left && p.connected
         );
 
         if (active.length < MIN_PLAYERS || active.length > MAX_PLAYERS) {
@@ -775,7 +777,7 @@ export class MafiaRoom extends DurableObject {
     if (room.phase !== "night") return;
 
     const active = room.players.filter(
-      p => p.alive && p.connected
+      p => p.alive && !p.left && p.connected
     );
 
     const mafia = active.filter(p => p.role === "mafia");
@@ -791,7 +793,7 @@ export class MafiaRoom extends DurableObject {
 
   async resolveNight(room) {
     const mafia = room.players.filter(
-      p => p.alive && p.connected && p.role === "mafia"
+      p => p.alive && !p.left && p.connected && p.role === "mafia"
     );
 
     const tally = {};
@@ -820,7 +822,7 @@ export class MafiaRoom extends DurableObject {
 
     const protectedIds = new Set(
       room.players
-        .filter(p => p.alive && p.connected && p.role === "doctor")
+        .filter(p => p.alive && !p.left && p.connected && p.role === "doctor")
         .map(p => room.actions[p.uid]?.targetId)
         .filter(Boolean)
     );
@@ -840,7 +842,7 @@ export class MafiaRoom extends DurableObject {
     }
 
     for (const detective of room.players.filter(
-      p => p.alive && p.connected && p.role === "detective"
+      p => p.alive && !p.left && p.connected && p.role === "detective"
     )) {
       const targetId = room.actions[detective.uid]?.targetId;
       const target = room.players.find(p => p.uid === targetId);
@@ -863,22 +865,22 @@ export class MafiaRoom extends DurableObject {
     room.mafiaVotes = {};
 
     const detective = room.players.find(
-      p => p.role === "detective"
+      p => p.role === "detective" && !p.left
     );
 
     const doctors = room.players.filter(
-      p => p.role === "doctor"
+      p => p.role === "doctor" && !p.left
     );
 
     const citizens = room.players.filter(
-      p => p.role === "citizen"
+      p => p.role === "citizen" && !p.left
     );
 
     const mafiaWin =
-      detective &&
-      room.nightKilledIds.includes(detective.uid) &&
+      (!detective || room.nightKilledIds.includes(detective.uid)) &&
       doctors.every(p => room.nightKilledIds.includes(p.uid)) &&
-      citizens.some(p => room.nightKilledIds.includes(p.uid));
+      (citizens.length === 0 ||
+        citizens.some(p => room.nightKilledIds.includes(p.uid)));
 
     if (mafiaWin) {
       room.phase = "finished";
@@ -911,7 +913,7 @@ export class MafiaRoom extends DurableObject {
     if (room.phase !== "voting") return;
 
     const voters = room.players.filter(
-      p => p.alive && p.connected
+      p => p.alive && !p.left && p.connected
     );
 
     if (voters.some(p => !room.votes[p.uid])) return;
@@ -999,7 +1001,7 @@ export class MafiaRoom extends DurableObject {
       if (!room) return;
 
       const player = room.players.find(
-        p => p.uid === uid && p.alive
+        p => p.uid === uid && p.alive && !p.left
       );
 
       if (!player) return;
@@ -1012,6 +1014,8 @@ export class MafiaRoom extends DurableObject {
       if (stillConnected) return;
 
       player.connected = false;
+      player.alive = false;
+      player.left = true;
 
       delete room.actions[uid];
       delete room.mafiaVotes[uid];
@@ -1019,10 +1023,17 @@ export class MafiaRoom extends DurableObject {
 
       await this.save(room);
 
-      if (room.phase === "night") {
-        await this.maybeResolveNight(room);
-      } else if (room.phase === "voting") {
-        await this.maybeResolveVote(room);
+      if (room.phase !== "waiting" && room.phase !== "finished") {
+        if (!room.players.some(p => p.alive && !p.left && p.role === "mafia")) {
+          room.phase = "finished";
+          room.status = "finished";
+          room.winner = "citizens";
+          room.lastEvent = { type: "game_finished", winner: "citizens" };
+        } else if (room.phase === "night") {
+          await this.maybeResolveNight(room);
+        } else if (room.phase === "voting") {
+          await this.maybeResolveVote(room);
+        }
       }
 
       await this.broadcast(await this.load());
