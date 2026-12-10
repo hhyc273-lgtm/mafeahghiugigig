@@ -268,3 +268,18 @@ test("a permanently departed waiting-room player frees a slot and nickname", asy
   assert.equal(after.players.length, 13);
   assert.equal(after.players.filter(p => p.alive && !p.left).length, 12);
 });
+
+test("a player cannot change a submitted public vote", async () => {
+  const { game } = makeRoom([
+    player("m1", "mafia"),
+    player("d1", "doctor"),
+    player("x1", "detective"),
+    player("c1", "citizen")
+  ], "voting");
+  const first = await game.command("m1", { action: "vote", targetId: "c1" });
+  const retry = await game.command("m1", { action: "vote", targetId: "c1" });
+  const changed = await game.command("m1", { action: "vote", targetId: "d1" });
+  assert.equal(first.success, true);
+  assert.equal(retry.success, true);
+  assert.equal(changed.success, false);
+});
