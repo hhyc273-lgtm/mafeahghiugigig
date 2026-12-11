@@ -26,6 +26,5 @@ dev_dependencies:
 flutter:
   uses-material-design: true
 
-  assets:
-    - assets/mafia_joker_logo.png
+  # Logo is drawn natively for crisp scaling.
     
