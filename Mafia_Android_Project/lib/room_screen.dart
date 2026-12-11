@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'game_api.dart';
+import 'audio_manager.dart';
 
 const _forest = Color(0xFF050505);
 const _panel = Color(0xFF151515);
@@ -38,6 +39,7 @@ class _RoomScreenState extends State<RoomScreen> {
   String? _connectionError;
   int _lastRound = 0;
   String _lastPhase = '';
+  String _lastEventKey = '';
 
   @override
   void initState() {
@@ -45,6 +47,8 @@ class _RoomScreenState extends State<RoomScreen> {
     _state = Map<String, dynamic>.from(widget.initialState);
     _lastRound = (_state['round'] as num?)?.toInt() ?? 0;
     _lastPhase = _state['phase']?.toString() ?? '';
+    _lastEventKey = _eventKey(_state['lastEvent']);
+    MafiaAudio.instance.setScene(_lastPhase);
     _connect();
   }
 
@@ -98,11 +102,24 @@ class _RoomScreenState extends State<RoomScreen> {
         final next = Map<String, dynamic>.from(data['state'] as Map);
         final round = (next['round'] as num?)?.toInt() ?? 0;
         final phase = next['phase']?.toString() ?? '';
+        final previousPhase = _lastPhase;
+        final eventKey = _eventKey(next['lastEvent']);
+        final event = next['lastEvent'] as Map?;
         if (round != _lastRound || phase != _lastPhase) {
           _submitted = false;
           _lastRound = round;
           _lastPhase = phase;
         }
+        if (phase != previousPhase) MafiaAudio.instance.setScene(phase);
+        if (event != null && event['type'] == 'night_kill' && eventKey != _lastEventKey) {
+          MafiaAudio.instance.playNightKill();
+        }
+        if (phase == 'finished' && previousPhase != 'finished') {
+          Future<void>.delayed(const Duration(milliseconds: 1500), () {
+            if (mounted) MafiaAudio.instance.playVictory(next['winner']?.toString());
+          });
+        }
+        _lastEventKey = eventKey;
         if (next['mafiaChat'] is List) {
           _chat
             ..clear()
@@ -128,6 +145,7 @@ class _RoomScreenState extends State<RoomScreen> {
   void dispose() {
     _subscription?.cancel();
     _channel?.sink.close();
+    MafiaAudio.instance.setScene('day');
     _chatController.dispose();
     super.dispose();
   }
@@ -257,7 +275,19 @@ class _RoomScreenState extends State<RoomScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        appBar: AppBar(title: Text('الغرفة ' + widget.roomCode)),
+        appBar: AppBar(
+          title: Text('الغرفة ' + widget.roomCode),
+          actions: [
+            ValueListenableBuilder<bool>(
+              valueListenable: MafiaAudio.instance.enabled,
+              builder: (context, enabled, _) => IconButton(
+                tooltip: enabled ? 'إيقاف الصوت' : 'تشغيل الصوت',
+                onPressed: MafiaAudio.instance.toggle,
+                icon: Icon(enabled ? Icons.volume_up_rounded : Icons.volume_off_rounded, color: _gold),
+              ),
+            ),
+          ],
+        ),
         body: SafeArea(
           child: ListView(
             padding: const EdgeInsets.all(16),
@@ -505,6 +535,12 @@ class _RoomScreenState extends State<RoomScreen> {
         ),
       ),
     );
+  }
+
+  String _eventKey(dynamic raw) {
+    if (raw is! Map) return '';
+    return [raw['type']?.toString() ?? '', raw['nickname']?.toString() ?? '',
+      raw['round']?.toString() ?? ''].join(':');
   }
 
   String _eventText(Map event) {
