@@ -4,12 +4,13 @@ import 'package:flutter/material.dart';
 
 import 'game_api.dart';
 import 'room_screen.dart';
+import 'joker_logo.dart';
 
-const forest = Color(0xFF101B15);
-const panel = Color(0xFF26392C);
-const gold = Color(0xFFB8954A);
-const paleGold = Color(0xFFE8D6A6);
-const muted = Color(0xFFC3C5B9);
+const forest = Color(0xFF050505);
+const panel = Color(0xFF151515);
+const gold = Color(0xFFFFC928);
+const paleGold = Color(0xFFFFE36E);
+const muted = Color(0xFFFFD84A);
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -38,7 +39,7 @@ class MafiaApp extends StatelessWidget {
         ),
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
-          fillColor: const Color(0xFF1B2B21),
+          fillColor: const Color(0xFF101010),
           hintStyle: const TextStyle(color: Colors.white54),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(16),
@@ -273,16 +274,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     const SizedBox(height: 14),
                     Center(
-                      child: Image.asset(
-                        'assets/mafia_joker_logo.png',
-                        height: 190,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, __, ___) => const Icon(
-                          Icons.theater_comedy_outlined,
-                          size: 120,
-                          color: paleGold,
-                        ),
-                      ),
+                      child: const JokerLogo(size: 190),
                     ),
                     const SizedBox(height: 8),
                     const Text(

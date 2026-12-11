@@ -1,7 +1,7 @@
 name: mafia_game
 description: Arabic Mafia party game for Android.
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.1.1+2
 
 environment:
   sdk: '>=3.12.0 <4.0.0'
@@ -26,6 +26,5 @@ dev_dependencies:
 flutter:
   uses-material-design: true
 
-  assets:
-    - assets/mafia_joker_logo.png
+  # Logo is drawn natively for crisp scaling.
     
