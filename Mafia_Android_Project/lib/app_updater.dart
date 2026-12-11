@@ -30,7 +30,7 @@ class AppUpdater {
           continue;
         }
         final tag = release['tag_name']?.toString() ?? '';
-        final match = RegExp(r'^beta-(\d+)).firstMatch(tag);
+        final match = RegExp(r'^beta-(\d+)$').firstMatch(tag);
         if (match == null) continue;
         final build = int.tryParse(match.group(1)!) ?? 0;
         if (build <= currentBuild) return null;
