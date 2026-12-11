@@ -6,6 +6,7 @@ import 'game_api.dart';
 import 'room_screen.dart';
 import 'joker_logo.dart';
 import 'app_updater.dart';
+import 'audio_manager.dart';
 
 const forest = Color(0xFF050505);
 const panel = Color(0xFF151515);
@@ -85,6 +86,8 @@ class _BootstrapScreenState extends State<BootstrapScreen> {
     });
     try {
       await Firebase.initializeApp();
+      await MafiaAudio.instance.initialize();
+      await MafiaAudio.instance.setScene('day');
       if (FirebaseAuth.instance.currentUser == null) {
         await FirebaseAuth.instance.signInAnonymously();
       }
@@ -267,6 +270,18 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: ValueListenableBuilder<bool>(
+                        valueListenable: MafiaAudio.instance.enabled,
+                        builder: (context, enabled, _) => IconButton(
+                          tooltip: enabled ? 'إيقاف الصوت' : 'تشغيل الصوت',
+                          onPressed: MafiaAudio.instance.toggle,
+                          icon: Icon(enabled ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+                              color: gold, size: 28),
+                        ),
+                      ),
+                    ),
                     const Text(
                       'MAFIA',
                       textAlign: TextAlign.center,
