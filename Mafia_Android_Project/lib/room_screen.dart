@@ -6,11 +6,11 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'game_api.dart';
 
-const _forest = Color(0xFF101B15);
-const _panel = Color(0xFF26392C);
-const _gold = Color(0xFFB8954A);
-const _paleGold = Color(0xFFE8D6A6);
-const _muted = Color(0xFFC3C5B9);
+const _forest = Color(0xFF050505);
+const _panel = Color(0xFF151515);
+const _gold = Color(0xFFFFC928);
+const _paleGold = Color(0xFFFFE36E);
+const _muted = Color(0xFFFFD84A);
 
 class RoomScreen extends StatefulWidget {
   const RoomScreen({
