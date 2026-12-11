@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'game_api.dart';
 import 'room_screen.dart';
 import 'joker_logo.dart';
+import 'app_updater.dart';
 
 const forest = Color(0xFF050505);
 const panel = Color(0xFF151515);
@@ -87,7 +88,12 @@ class _BootstrapScreenState extends State<BootstrapScreen> {
       if (FirebaseAuth.instance.currentUser == null) {
         await FirebaseAuth.instance.signInAnonymously();
       }
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() => _loading = false);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) showUpdateIfAvailable(context);
+        });
+      }
     } catch (error) {
       if (mounted) {
         setState(() {
